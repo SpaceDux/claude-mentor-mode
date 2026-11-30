@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mentor mode</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e3e1da;
+  --accent: #2f5bd3; --accent-soft: #e8eefc;
+  --ok: #1f7a4d; --ok-soft: #e3f4ea; --bad: #b3261e; --bad-soft: #fbe9e7;
+  --warn: #8a5a00; --warn-soft: #fdf1d8; --hint: #6a3fb5; --hint-soft: #f0eafb;
+  --code: #f1efe9; --add: #e6f4ea; --del: #fbe9e7;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161614; --panel: #1f1f1c; --ink: #ecebe6; --muted: #9a998f; --line: #33322e;
+    --accent: #8aa8ff; --accent-soft: #1e2740;
+    --ok: #6fd39b; --ok-soft: #173024; --bad: #ff8a80; --bad-soft: #3a1d1a;
+    --warn: #f2c063; --warn-soft: #3a2e14; --hint: #c3a6ff; --hint-soft: #2a2140;
+    --code: #2a2a26; --add: #17301f; --del: #3a1d1a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+header h1 { font-size: 15px; margin: 0; white-space: nowrap; }
+header .goal { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+.dot.on { background: var(--ok); }
+label.toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); white-space: nowrap; font-size: 13px; }
+main { display: grid; grid-template-columns: 240px minmax(0, 1fr) 400px; gap: 16px; padding: 16px 20px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 1100px) { main { grid-template-columns: 200px minmax(0, 1fr); } #feedCol { grid-column: 1 / -1; } }
+@media (max-width: 700px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { padding: 10px 16px; } header .goal { display: none; } }
+section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+h3 { font-size: 13px; margin: 18px 0 6px; }
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tasks button { width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; color: inherit; font: inherit; cursor: pointer; display: grid; gap: 4px; }
+.tasks button:hover { background: var(--bg); }
+.tasks button.sel { border-color: var(--accent); background: var(--accent-soft); }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--code); color: var(--muted); width: fit-content; }
+.pill.in_progress { background: var(--accent-soft); color: var(--accent); }
+.pill.review { background: var(--warn-soft); color: var(--warn); }
+.pill.done { background: var(--ok-soft); color: var(--ok); }
+.pill.agent { background: var(--hint-soft); color: var(--hint); }
+.title-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.title-row h2.big { font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0; flex: 1; min-width: 200px; }
+.detail { white-space: pre-wrap; }
+ul.check { padding-left: 20px; margin: 0; }
+code, pre { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; }
+.paths { display: flex; flex-wrap: wrap; gap: 6px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+button.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+button.btn:hover { border-color: var(--accent); }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button.btn:disabled { opacity: .5; cursor: default; }
+textarea { width: 100%; min-height: 70px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+.result { margin-top: 8px; border-radius: 8px; padding: 8px 12px; }
+.result.pass { background: var(--ok-soft); color: var(--ok); }
+.result.fail { background: var(--bad-soft); color: var(--bad); }
+.hint { background: var(--hint-soft); border-left: 3px solid var(--hint); padding: 8px 12px; border-radius: 6px; margin: 6px 0; }
+.empty { color: var(--muted); }
+.side { display: flex; flex-direction: column; height: calc(100vh - 90px); position: sticky; top: 70px; padding: 0; overflow: hidden; }
+@media (max-width: 1100px) { .side { height: 70vh; position: static; } }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px; color: var(--muted); cursor: pointer; }
+.tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: var(--panel); font-size: 11px; margin-left: 4px; }
+.pane { flex: 1; overflow-y: auto; padding: 12px; }
+.feed { display: grid; gap: 8px; }
+.chat { display: flex; flex-direction: column; gap: 10px; }
+.bubble { max-width: 88%; padding: 8px 12px; border-radius: 12px; }
+.bubble .meta { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+.bubble p { margin: 4px 0; }
+.bubble.me { align-self: flex-end; background: var(--accent-soft); border-bottom-right-radius: 4px; }
+.bubble.mentor { align-self: flex-start; background: var(--bg); border-left: 3px solid var(--accent); border-bottom-left-radius: 4px; }
+.bubble.mentor.praise { border-left-color: var(--ok); }
+.bubble.mentor.issue { border-left-color: var(--bad); }
+.bubble.mentor.hint { border-left-color: var(--hint); }
+.bubble.mentor.question { border-left-color: var(--warn); }
+.note { align-self: center; font-size: 12px; color: var(--muted); }
+.composer { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: grid; gap: 6px; }
+.composer textarea { min-height: 44px; max-height: 160px; }
+.composer .row { margin: 0; justify-content: space-between; }
+.status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.status .dot { width: 6px; height: 6px; background: var(--muted); }
+.status .dot.on { background: var(--ok); }
+.status.thinking .dot { background: var(--warn); animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { opacity: .3; } }
+.about { font-size: 12px; color: var(--muted); }
+.next { margin-top: 20px; padding: 14px 16px; border-radius: 10px; background: var(--ok-soft); }
+.next p { margin: 0 0 4px; }
+.btn.quiet { border-color: transparent; color: var(--muted); }
+.btn.quiet:hover { color: var(--ink); }
+.btn.armed { border-color: var(--bad); color: var(--bad); }
+#handback { width: 100%; margin-top: 12px; }
+.banner { padding: 10px 20px; background: var(--warn-soft); color: var(--warn); text-align: center; font-size: 13px; }
+.banner.ended { background: var(--code); color: var(--muted); }
+.dot.ended { background: var(--muted); }
+.checks { display: grid; gap: 6px; margin: 8px 0; }
+.check-row summary, .check-row > div { display: flex; gap: 8px; align-items: center; }
+.pill.passed { background: var(--ok-soft); color: var(--ok); }
+.pill.failed { background: var(--bad-soft); color: var(--bad); }
+.pill.running { background: var(--warn-soft); color: var(--warn); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin: 16px 0; }
+.stat { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); }
+.practise p { margin: 0; }
+details > summary.btn { display: inline-block; list-style: none; cursor: pointer; font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 8px; margin-bottom: 8px; }
+details > summary.btn::-webkit-details-marker { display: none; }
+.practise { background: var(--hint-soft); border-left: 3px solid var(--hint); padding: 10px 14px; border-radius: 6px; }
+.choices { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.chosen { background: var(--accent-soft); color: var(--accent); padding: 10px 14px; border-radius: 8px; }
+.tasks .wrap button { font-weight: 600; }
+.item { border-radius: 8px; padding: 8px 10px; border: 1px solid var(--line); }
+.item .meta { font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; justify-content: space-between; }
+.item.mentor { border-left: 3px solid var(--accent); }
+.item.mentor.praise { border-left-color: var(--ok); }
+.item.mentor.issue { border-left-color: var(--bad); }
+.item.mentor.hint { border-left-color: var(--hint); }
+.item.mentor.question { border-left-color: var(--warn); }
+.item.mentor .body p { margin: 4px 0; }
+.item.learner { background: var(--accent-soft); border-color: transparent; }
+.item.change.agent, .item.system, .item.task, .item.pause { opacity: .7; }
+.item summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+.item summary::-webkit-details-marker { display: none; }
+.add { color: var(--ok); } .del { color: var(--bad); }
+pre.diff { padding: 0; }
+pre.diff span { display: block; padding: 0 10px; }
+pre.diff .a { background: var(--add); } pre.diff .d { background: var(--del); } pre.diff .h { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot" title="Connection"></span>
+  <h1>Mentor mode</h1>
+  <span class="goal" id="goal"></span>
+  <label class="toggle"><input type="checkbox" id="autoReview"> Review when I pause</label>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main>
+  <section class="card"><h2>Tasks</h2><ul class="tasks" id="tasks"></ul><button class="btn quiet" id="handback" hidden>Hand the rest back to the agent</button></section>
+  <section class="card" id="taskCol"></section>
+  <section class="card side" id="feedCol">
+    <div class="tabs">
+      <button data-tab="chat" class="on">Chat<span id="chatBadge"></span></button>
+      <button data-tab="activity">Activity<span id="actBadge"></span></button>
+    </div>
+    <div class="pane" id="chatPane"><div class="chat" id="chat"></div></div>
+    <div class="pane" id="actPane" hidden><div class="feed" id="feed"></div></div>
+    <form class="composer" id="composer">
+      <div class="status" id="status"><span class="dot"></span><span></span></div>
+      <textarea id="msg" rows="2" placeholder="Ask your mentor anything. Enter to send, Shift+Enter for a new line."></textarea>
+      <div class="row">
+        <span class="about" id="about"></span>
+        <span class="row" style="margin:0">
+          <button type="button" class="btn" id="stuck">I'm stuck</button>
+          <button type="submit" class="btn primary">Send</button>
+        </span>
+      </div>
+    </form>
+  </section>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get('t');
+let state = { tasks: [] };
+let feed = [];
+let selected = null;
+const running = new Set();
+let tab = 'chat';
+let ended = false;
+let sawCompletion = false;
+const CHOICE_LABELS = { commit: 'Commit my work', leave: 'Leave it uncommitted', plan: 'Back to the plan' };
+let presence = { listening: false, thinking: false };
+const unread = { chat: 0, activity: 0 };
+const inChat = (i) => i.kind === 'mentor' || (i.kind === 'learner' && ['question', 'stuck', 'review', 'handover', 'handback', 'finish'].includes(i.action));
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const statusLabel = { todo: 'To do', in_progress: 'In progress', review: 'In review', done: 'Done' };
+const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function md(text) {
+  const parts = String(text).split(/```(\w*)\n?([\s\S]*?)```/g);
+  let html = '';
+  for (let i = 0; i < parts.length; i += 3) {
+    html += esc(parts[i])
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+    if (parts[i + 2] !== undefined) html += `<pre>${esc(parts[i + 2])}</pre>`;
+  }
+  return html;
+}
+
+function diffHtml(diff) {
+  return '<pre class="diff">' + diff.split('\n').map((l) => {
+    const c = l.startsWith('+++') || l.startsWith('---') || l.startsWith('@@') ? 'h' : l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : '';
+    return `<span class="${c}">${esc(l) || ' '}</span>`;
+  }).join('') + '</pre>';
+}
+
+async function post(route, body) {
+  const r = await fetch(route, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mentor-token': token }, body: JSON.stringify(body) });
+  if (!r.ok) alertInline((await r.json()).error);
+}
+
+function alertInline(msg) {
+  feed.push({ seq: Date.now(), at: new Date().toISOString(), kind: 'system', text: msg });
+  renderFeed();
+}
+
+function renderTasks() {
+  $('goal').textContent = state.goal || '';
+  $('autoReview').checked = !!state.autoReview;
+  if (state.completion && !sawCompletion) { sawCompletion = true; selected = '__wrapup'; }
+  if (!state.completion) sawCompletion = false;
+  const known = selected === '__wrapup' ? !!state.completion : state.tasks.some((t) => t.id === selected);
+  if (!known) selected = state.activeTaskId ?? state.tasks[0]?.id ?? null;
+  $('tasks').innerHTML = (state.completion ? `<li class="wrap"><button data-id="__wrapup" class="${selected === '__wrapup' ? 'sel' : ''}"><span>Wrap-up</span></button></li>` : '') + state.tasks.map((t) => `
+    <li><button data-id="${esc(t.id)}" class="${t.id === selected ? 'sel' : ''}">
+      <span>${esc(t.title)}</span>
+      <span><span class="pill ${t.status}">${statusLabel[t.status] ?? t.status}</span>${t.owner === 'agent' ? ' <span class="pill agent">Agent</span>' : ''}</span>
+    </button></li>`).join('') || '<li class="empty">No tasks yet.</li>';
+  $('handback').hidden = !state.tasks.some((t) => t.owner === 'learner' && t.status !== 'done');
+  renderTask();
+}
+
+function checksHtml() {
+  if (!state.finalChecks?.length) return '';
+  const label = { pending: 'Waiting', running: 'Running', passed: 'Passed', failed: 'Failed' };
+  return `<div class="checks">${state.finalChecks.map((c) => c.status === 'failed'
+    ? `<details class="check-row"><summary><span class="pill failed">${label[c.status]}</span> ${esc(c.name)} <code>${esc(c.command)}</code></summary><pre>${esc(c.output)}</pre></details>`
+    : `<div class="check-row"><div><span class="pill ${c.status}">${label[c.status]}</span> ${esc(c.name)} <code>${esc(c.command)}</code></div></div>`).join('')}</div>`;
+}
+
+function renderWrapup() {
+  const c = state.completion;
+  const st = c.stats;
+  const tiles = [
+    [`${st.built}/${st.total}`, 'steps you built'],
+    [st.handedOver, 'handed over'],
+    [st.hints, st.hints === 1 ? 'hint used' : 'hints used'],
+    [st.testRuns, st.testRuns === 1 ? 'test run' : 'test runs'],
+    [st.questions, st.questions === 1 ? 'question asked' : 'questions asked'],
+    [`${st.minutes} min`, 'time taken'],
+  ];
+  $('taskCol').innerHTML = `
+    <div class="title-row"><h2 class="big">Done: ${esc(state.goal || 'mentor session')}</h2><span class="pill done">Complete</span></div>
+    <div class="stats">${tiles.map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('')}</div>
+    ${state.finalChecks?.length ? `<h3>Final checks</h3>${checksHtml()}` : ''}
+    <h3>What you built</h3>${md(c.summary)}
+    <h3>What you learned</h3><ul class="check">${c.learned.map((l) => `<li>${md(l).replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>
+    <h3>One thing to practise</h3><div class="practise">${md(c.practise)}</div>
+    <h3>Your changes</h3>
+    ${c.diff ? `<details><summary class="btn">Show the full diff (${c.files.length} file${c.files.length === 1 ? '' : 's'})</summary>${diffHtml(c.diff)}</details>` : '<p class="empty">No changes left to show.</p>'}
+    <p class="empty" style="font-size:12px;margin-top:12px">Saved to your journal at <code>~/.claude/mentor/journal.md</code>.</p>
+    <div class="choices">
+      ${c.choice
+        ? `<div class="chosen">You chose <strong>${CHOICE_LABELS[c.choice]}</strong>.${ended ? '' : ' Your mentor is on it.'}</div>`
+        : `<p><strong>What now?</strong></p>
+          <div class="row">
+            <button class="btn primary" data-choice="commit">Commit my work</button>
+            <button class="btn" data-choice="leave">Leave it uncommitted</button>
+            <button class="btn" data-choice="plan">Back to the plan</button>
+          </div>`}
+    </div>`;
+  $('about').textContent = 'About: the wrap-up';
+  $('taskCol').querySelectorAll('[data-choice]').forEach((b) => b.addEventListener('click', () => {
+    if (ended) return;
+    post('/api/learner', { action: 'finish', text: b.dataset.choice });
+  }));
+}
+
+function renderTask() {
+  if (selected === '__wrapup' && state.completion) return renderWrapup();
+  const t = state.tasks.find((x) => x.id === selected);
+  if (!t) { $('taskCol').innerHTML = '<p class="empty">Waiting for the agent to set up your tasks.</p>'; return; }
+  const mine = t.owner === 'learner';
+  const next = state.tasks.find((x) => x.id !== t.id && x.owner === 'learner' && x.status !== 'done');
+  $('taskCol').innerHTML = `
+    <div class="title-row">
+      <h2 class="big">${esc(t.title)}</h2>
+      <span class="pill ${t.status}">${statusLabel[t.status] ?? t.status}</span>
+      ${mine ? '' : `<span class="pill agent">${t.status === 'done' ? 'Agent did this one' : 'Agent is doing this one'}</span>`}
+    </div>
+    ${t.detail ? `<div class="detail">${md(t.detail)}</div>` : ''}
+    ${t.acceptance.length ? `<h3>Done when</h3><ul class="check">${t.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${t.files.length ? `<h3>Where you'll work</h3><div class="paths">${t.files.map((f) => `<code>${esc(f)}</code>`).join('')}</div>` : ''}
+    ${t.tests.length ? `<h3>Tests written for you</h3><div class="paths">${t.tests.map((f) => `<code>${esc(f)}</code>`).join('')}</div>` : ''}
+    ${t.testCommand ? `<h3>Check your work</h3><pre>${esc(t.testCommand)}</pre>
+      <div class="row"><button class="btn" id="run" ${running.has(t.id) ? 'disabled' : ''}>${running.has(t.id) ? 'Running...' : 'Run tests'}</button>
+      ${t.lastTest ? `<span class="result ${t.lastTest.passed ? 'pass' : 'fail'}">${t.lastTest.passed ? 'Passing' : 'Failing'} at ${time(t.lastTest.at)}</span>` : ''}</div>` : ''}
+    ${mine || t.hints.length ? `<h3>Hints</h3>
+    ${t.hints.map((h, i) => `<div class="hint"><strong>Hint ${i + 1}.</strong> ${md(h)}</div>`).join('') || '<p class="empty">Try it without one first.</p>'}` : ''}
+    ${mine && t.hintsLeft ? `<div class="row"><button class="btn" id="hint">Show a hint (${t.hintsLeft} left)</button></div>` : ''}
+    ${mine && t.status !== 'done' ? `
+    <div class="row" style="margin-top:20px">
+      ${t.status === 'todo' ? '<button class="btn primary" id="start">Start this task</button>' : ''}
+      ${t.status === 'in_progress' ? '<button class="btn primary" id="review">Ready for review</button>' : ''}
+      <button class="btn quiet" id="handover">Hand this step to the agent</button>
+    </div>` : ''}
+    ${t.status === 'done' ? `
+    <div class="next">
+      ${next ? `<p><strong>Step done.</strong> What next?</p>
+      <div class="row">
+        <button class="btn primary" id="continue">Continue: ${esc(next.title)}</button>
+        <button class="btn" id="restBack">Hand the rest to the agent</button>
+      </div>` : `<p><strong>All your steps are done.</strong> ${state.finalChecks?.length ? 'Final checks:' : 'Your mentor is doing a final check of the whole change.'}</p>${checksHtml()}`}
+    </div>` : ''}`;
+  $('about').textContent = `About: ${t.title}`;
+  const on = (id, fn) => $(id)?.addEventListener('click', fn);
+  on('run', () => { running.add(t.id); renderTask(); post('/api/run-tests', { taskId: t.id }); });
+  on('hint', () => post('/api/learner', { action: 'hint', taskId: t.id }));
+  on('start', () => post('/api/learner', { action: 'start', taskId: t.id }));
+  on('review', () => post('/api/learner', { action: 'review', taskId: t.id }));
+  on('handover', (e) => confirmClick(e.currentTarget, 'Click again to hand it over', () => post('/api/learner', { action: 'handover', taskId: t.id })));
+  on('restBack', handBack);
+  on('continue', () => { selected = next.id; post('/api/learner', { action: 'start', taskId: next.id }); renderTasks(); });
+}
+
+// Two clicks instead of a browser dialog, so a stray click can't end the session.
+function confirmClick(btn, label, fn) {
+  if (btn.dataset.armed) return fn();
+  const original = btn.textContent;
+  btn.dataset.armed = '1';
+  btn.classList.add('armed');
+  btn.textContent = label;
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = original; } }, 4000);
+}
+
+function handBack(e) {
+  confirmClick(e.currentTarget, 'Click again to hand everything back', () => { post('/api/learner', { action: 'handback', text: $('msg').value.trim() }); $('msg').value = ''; });
+}
+
+function feedItem(i) {
+  const meta = (label) => `<div class="meta"><span>${label}</span><span>${time(i.at)}</span></div>`;
+  switch (i.kind) {
+    case 'mentor':
+      return `<div class="item mentor ${esc(i.tone)}">${meta(`Mentor${i.file ? ` on <code>${esc(i.file)}${i.line ? ':' + i.line : ''}</code>` : ''}`)}<div class="body">${md(i.message)}</div></div>`;
+    case 'learner': {
+      const words = { question: 'You asked', stuck: "You're stuck", review: 'You asked for a review', hint: 'You revealed a hint', start: 'You started' };
+      return `<div class="item learner">${meta(words[i.action] ?? i.action)}${i.text ? `<div>${esc(i.text)}</div>` : ''}</div>`;
+    }
+    case 'change':
+      return `<details class="item change ${i.author}"><summary><span>${i.author === 'you' ? 'You' : 'Agent'} edited <code>${esc(i.file)}</code> <span class="add">+${i.added}</span> <span class="del">-${i.removed}</span></span><span class="meta">${time(i.at)}</span></summary>${diffHtml(i.diff)}</details>`;
+    case 'tests':
+      return `<details class="item"><summary><span class="result ${i.passed ? 'pass' : 'fail'}">Tests ${i.passed ? 'passed' : 'failed'}${i.by === 'agent' ? ' (agent ran them)' : ''}</span><span class="meta">${time(i.at)}</span></summary><pre>${esc(i.output)}</pre></details>`;
+    case 'pause':
+      return `<div class="item pause">${meta('Mentor is looking at your changes')}</div>`;
+    case 'task':
+      return `<div class="item task">${meta(`Task ${esc(i.taskId)}: ${statusLabel[i.status] ?? i.status}`)}</div>`;
+    default:
+      return `<div class="item system">${meta(esc(i.text ?? i.kind))}</div>`;
+  }
+}
+
+function chatItem(i) {
+  const task = state.tasks.find((t) => t.id === i.taskId);
+  if (i.kind === 'mentor') {
+    const where = i.file ? ` on <code>${esc(i.file)}${i.line ? ':' + i.line : ''}</code>` : '';
+    return `<div class="bubble mentor ${esc(i.tone)}"><div class="meta">Mentor${where} · ${time(i.at)}</div>${md(i.message)}</div>`;
+  }
+  if (i.action === 'handover') return `<div class="note">You handed ${esc(task?.title ?? 'a step')} to the agent · ${time(i.at)}</div>`;
+  if (i.action === 'finish') return `<div class="note">You chose: ${esc(CHOICE_LABELS[i.text] ?? i.text)} · ${time(i.at)}</div>`;
+  if (i.action === 'handback') return `<div class="note">You handed the rest back to the agent · ${time(i.at)}</div>`;
+  if (i.action === 'review') return `<div class="note">You asked for a review of ${esc(task?.title ?? 'your work')} · ${time(i.at)}</div>`;
+  const label = i.action === 'stuck' ? "I'm stuck" : '';
+  return `<div class="bubble me"><div class="meta">You · ${time(i.at)}</div>${label ? `<strong>${label}</strong>` : ''}${i.text ? md(i.text) : ''}</div>`;
+}
+
+function renderFeed() {
+  $('feed').innerHTML = feed.filter((i) => !inChat(i)).reverse().map(feedItem).join('') || '<p class="empty">Nothing yet. Start editing and your changes will show up here.</p>';
+  const pane = $('chatPane');
+  const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40;
+  $('chat').innerHTML = feed.filter(inChat).map(chatItem).join('') || '<p class="empty">Ask anything about the task, the tests or the codebase. Your mentor can see your code.</p>';
+  if (atBottom) pane.scrollTop = pane.scrollHeight;
+  renderBadges();
+}
+
+function renderBadges() {
+  $('chatBadge').innerHTML = unread.chat ? `<span class="badge">${unread.chat}</span>` : '';
+  $('actBadge').innerHTML = unread.activity ? `<span class="badge">${unread.activity}</span>` : '';
+}
+
+function renderPresence() {
+  const el = $('status');
+  el.className = 'status' + (presence.thinking ? ' thinking' : '');
+  el.querySelector('.dot').classList.toggle('on', presence.listening && !presence.thinking);
+  el.lastElementChild.textContent = presence.thinking
+    ? 'Your mentor is reading your code...'
+    : presence.listening
+      ? 'Your mentor is listening'
+      : "Your mentor is busy. It will see your message when it checks in.";
+}
+
+function setTab(name) {
+  tab = name;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $('chatPane').hidden = name !== 'chat';
+  $('actPane').hidden = name !== 'activity';
+  unread[name] = 0;
+  renderBadges();
+  if (name === 'chat') { $('chatPane').scrollTop = $('chatPane').scrollHeight; $('msg').focus(); }
+}
+
+function send(action) {
+  const text = $('msg').value.trim();
+  if (!text && action === 'question') return;
+  post('/api/learner', { action, taskId: selected, text });
+  $('msg').value = '';
+  setTab('chat');
+}
+
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+$('composer').addEventListener('submit', (e) => { e.preventDefault(); send('question'); });
+$('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send('question'); } });
+$('stuck').addEventListener('click', () => send('stuck'));
+$('handback').addEventListener('click', handBack);
+$('autoReview').addEventListener('change', (e) => post('/api/settings', { autoReview: e.target.checked }));
+$('tasks').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  selected = b.dataset.id;
+  renderTasks();
+});
+
+function showBanner(text, kind = '') {
+  $('banner').hidden = !text;
+  $('banner').textContent = text ?? '';
+  $('banner').className = `banner ${kind}`;
+}
+
+function connect() {
+  const es = new EventSource(`/events?t=${encodeURIComponent(token)}`);
+  es.onopen = () => { $('dot').classList.add('on'); showBanner(null); };
+  es.onerror = () => {
+    if (ended) return;
+    $('dot').classList.remove('on');
+    showBanner('Lost touch with your mentor. Retrying... (the Claude session may have closed)');
+  };
+  es.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'hello') { state = msg.state; feed = msg.feed; running.clear(); msg.running.forEach((r) => running.add(r)); presence = msg; renderTasks(); renderFeed(); renderPresence(); }
+    if (msg.type === 'presence') { presence = msg; renderPresence(); }
+    if (msg.type === 'ended') {
+      ended = true;
+      es.close();
+      $('dot').className = 'dot ended';
+      showBanner('This mentor session has ended. The page stays open so you can read it back.', 'ended');
+      renderTask();
+      $('msg').disabled = true;
+      document.querySelectorAll('#composer button, #taskCol button, #handback').forEach((b) => { b.disabled = true; });
+      $('status').lastElementChild.textContent = 'Session ended';
+      $('status').className = 'status';
+    }
+    if (msg.type === 'state') { state = msg.state; renderTasks(); }
+    if (msg.type === 'feed') {
+      feed.push(msg.item);
+      if (feed.length > 300) feed.shift();
+      const where = inChat(msg.item) ? 'chat' : 'activity';
+      if (where !== tab && msg.item.kind !== 'learner') unread[where]++;
+      renderFeed();
+    }
+    if (msg.type === 'running') { msg.running ? running.add(msg.taskId) : running.delete(msg.taskId); renderTask(); }
+  };
+}
+connect();
+</script>
+</body>
+</html>

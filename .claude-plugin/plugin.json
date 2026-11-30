@@ -1,0 +1,6 @@
+{
+  "name": "mentor",
+  "version": "0.1.0",
+  "description": "Mentor mode: the agent writes the tests, you build the feature, and a local web window tracks your changes while the agent reviews and coaches you.",
+  "author": { "name": "Ryan Williams" }
+}
