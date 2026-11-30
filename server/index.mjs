@@ -7,6 +7,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { openInEditor, openPanel } from './desktop.mjs';
 import { HOME_DIR, register, unregister } from './registry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -535,6 +536,14 @@ async function route(req, res) {
     addFeed({ kind: 'learner', action: body.action, text: (body.text ?? '').slice(0, 4000), taskId: task?.id ?? s.activeTaskId });
     return json(res, 200, { ok: true });
   }
+  if (url.pathname === '/api/open') {
+    const abs = path.resolve(s.root, String(body.file ?? ''));
+    if (abs !== s.root && !abs.startsWith(s.root + path.sep)) return json(res, 400, { error: 'outside the repo' });
+    if (!fs.existsSync(abs)) return json(res, 404, { error: 'no such file' });
+    const line = Number.isInteger(body.line) && body.line > 0 ? body.line : undefined;
+    openInEditor(abs, line);
+    return json(res, 200, { ok: true });
+  }
   if (url.pathname === '/api/settings') {
     if (typeof body.autoReview === 'boolean') s.autoReview = body.autoReview;
     if (Number.isFinite(body.quietSeconds)) s.quietSeconds = Math.max(10, Math.min(600, body.quietSeconds));
@@ -559,11 +568,6 @@ function resolveRoot(given) {
   const base = path.resolve(given || process.env.CLAUDE_PROJECT_DIR || process.cwd());
   const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: base, encoding: 'utf8' });
   return fs.realpathSync(r.status === 0 ? r.stdout.trim() : base);
-}
-
-function openBrowser(url) {
-  const cmd = process.platform === 'darwin' ? ['open', url] : process.platform === 'win32' ? ['cmd', '/c', 'start', '', url] : ['xdg-open', url];
-  spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore' }).unref();
 }
 
 async function startSession(root) {
@@ -651,7 +655,7 @@ const TOOLS = [
         goal: { type: 'string', description: 'One line on what the learner is building.' },
         root: { type: 'string', description: 'Directory to watch (a worktree, say). Defaults to the project\'s git root.' },
         tasks: { type: 'array', items: taskSchema, description: 'Replaces the task list. Leave out to resume the last session for this root.' },
-        open: { type: 'boolean', description: 'Open the browser window. Defaults to true.' },
+        open: { type: 'boolean', description: 'Open the mentor panel. By default it opens only when no panel is already connected; true forces a new one.' },
       },
     },
     async handler(args) {
@@ -669,7 +673,7 @@ const TOOLS = [
         s.waitSeen = s.seq;
       }
       stateChanged();
-      if (args.open !== false) openBrowser(session.url);
+      if (args.open === true || (args.open !== false && sseClients.size === 0)) openPanel(session.url);
       return [
         `Mentor window: ${session.url}`,
         `Watching: ${root}`,
